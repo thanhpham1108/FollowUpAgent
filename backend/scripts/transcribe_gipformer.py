@@ -8,7 +8,7 @@
 #     "soundfile>=0.12,<1",
 # ]
 # ///
-"""Transcribe WAV files in filename order with Gipformer ONNX."""
+"""Transcribe the remaining WAV files in filename order with Gipformer ONNX."""
 
 import argparse
 import fcntl
@@ -26,20 +26,21 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 IMPORT_DIR = DATA_DIR / "recordings_import"
 MODEL_ID = "g-group-ai-lab/gipformer-68M-rnnt"
 MODEL_REVISION = "318322b009200f8e77a3751fa64638e5cc85a7dc"
-FIRST_FILE = "18483292.wav"
-LAST_FILE = "22052024.wav"
+LAST_TRANSCRIBED_FILE = "22052024.wav"
 WINDOW_SECONDS = 20
 LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ .-]?){8,}\d(?!\d)")
 
 
 def audio_batch(audio_dir):
-    for name in (FIRST_FILE, LAST_FILE):
-        if not (audio_dir / name).is_file():
-            raise ValueError(f"Thiếu file mốc: {audio_dir / name}")
-    return sorted(
+    if not audio_dir.is_dir():
+        raise ValueError(f"Không tìm thấy thư mục WAV: {audio_dir}")
+    paths = sorted(
         path for path in audio_dir.glob("*.wav")
-        if FIRST_FILE <= path.name <= LAST_FILE and path.is_file()
+        if path.name > LAST_TRANSCRIBED_FILE and path.is_file()
     )
+    if not paths:
+        raise ValueError(f"Không có WAV sau {LAST_TRANSCRIBED_FILE} trong {audio_dir}")
+    return paths
 
 
 def create_recognizer(threads):
@@ -145,7 +146,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audio-dir", type=Path, default=IMPORT_DIR / "audio")
     parser.add_argument("--output", type=Path,
-                        default=IMPORT_DIR / "gipformer_18483292_22052024.jsonl")
+                        default=IMPORT_DIR / "gipformer_remaining.jsonl")
     parser.add_argument("--limit", type=int, default=0, help="Số file chạy thử; 0 là cả lô.")
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()

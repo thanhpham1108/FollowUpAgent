@@ -58,8 +58,8 @@ Script gán nhãn mặc định đọc `data/recordings_import/audio` và ghi CS
 uv run backend/scripts/transcribe_gipformer.py
 ```
 
-Script chọn WAV theo thứ tự tên file, từ `18483292.wav` đến `22052024.wav` tính cả hai đầu (352 file trên bộ đầy đủ). Gipformer chạy trên CPU và chép riêng từng kênh theo khoảng 20 giây. Có thể dùng `--audio-dir` để đổi thư mục, hoặc `--limit 3` để chép thử ba file đầu.
+Script chọn WAV có tên đứng sau `22052024.wav` (361 file còn lại trong bộ 713 file). Gipformer chạy trên CPU và chép riêng từng kênh theo khoảng 20 giây. Dùng `--audio-dir` nếu WAV nằm ở thư mục khác và `--limit 3` nếu muốn chép thử ba file đầu của lô này.
 
-Đầu ra là `data/recordings_import/gipformer_18483292_22052024.jsonl`, một dòng cho mỗi WAV. Chạy lại cùng lệnh để tiếp tục từ dòng đã lưu cuối cùng. File JSONL này dùng riêng cho phạm vi mới. `PHOWHISPER_MODEL` vẫn là cấu hình của dịch vụ FastAPI. Kiểm tra thông tin cá nhân trong transcript trước khi chia sẻ.
+Đầu ra là `data/recordings_import/gipformer_remaining.jsonl`, một dòng cho mỗi WAV. Chạy lại với cùng thư mục audio và cùng file đầu ra để tiếp tục từ dòng đã lưu cuối cùng. Nếu đã chạy thử với `--limit`, bỏ cờ đó để chạy hết lô. Bản transcript của 352 file đầu nằm trong `gipformer_18483292_22052024.jsonl`. `PHOWHISPER_MODEL` là cấu hình của dịch vụ FastAPI. Kiểm tra thông tin cá nhân trong transcript trước khi chia sẻ.
 
 Không đưa `.env`, audio, CSV nhãn hoặc model weights vào Git.
