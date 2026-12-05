@@ -28,6 +28,7 @@ MODEL_ID = "g-group-ai-lab/gipformer-68M-rnnt"
 MODEL_REVISION = "318322b009200f8e77a3751fa64638e5cc85a7dc"
 LAST_TRANSCRIBED_FILE = "22052024.wav"
 WINDOW_SECONDS = 20
+MIN_WINDOW_MILLISECONDS = 250
 LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ .-]?){8,}\d(?!\d)")
 
 
@@ -65,6 +66,7 @@ def transcribe(recognizer, path):
         duration = audio.frames / rate
         if not duration:
             raise ValueError(f"WAV không có mẫu âm thanh: {path.name}")
+        min_frames = (rate * MIN_WINDOW_MILLISECONDS + 999) // 1000
         start = 0
         for samples in audio.blocks(
             blocksize=WINDOW_SECONDS * rate, dtype="float32", always_2d=True
@@ -73,9 +75,18 @@ def transcribe(recognizer, path):
             streams = []
             for channel in range(audio.channels):
                 stream = recognizer.create_stream()
-                stream.accept_waveform(rate, samples[:, channel].copy())
+                waveform = samples[:, channel].copy()
+                if len(waveform) < min_frames:
+                    # Zero-pad short inputs for the encoder without extending timestamps.
+                    waveform.resize(min_frames)
+                stream.accept_waveform(rate, waveform)
                 streams.append(stream)
-            recognizer.decode_streams(streams)
+            try:
+                recognizer.decode_streams(streams)
+            except RuntimeError as error:
+                raise RuntimeError(
+                    f"Gipformer lỗi ở {path.name}, đoạn {start / rate:.3f}–{end / rate:.3f}s"
+                ) from error
             for channel, stream in enumerate(streams, 1):
                 transcript = stream.result.text.strip()
                 if transcript:
