@@ -244,12 +244,12 @@ Số WAV nên bằng số mã duy nhất đã chọn. Nếu thiếu, xem các d�
 
 ## 8. Chạy AI để tạo file gán nhãn cần kiểm tra
 
-Script gán nhãn dùng PhoWhisper để chuyển audio thành `Transcript_Cleaned`, rồi dùng LLM để dự đoán `AI_Reason_Code`, `AI_Status_Group`, `AI_Call_Decision`, ngày hẹn, tóm tắt. Nó in tiến độ từng file lên terminal và ghi từng dòng vào CSV ngay khi xong. `AI_...` là **dự đoán**, không phải ground truth do người xác nhận. Hai cột `Human_... (Điền tay)` để người nghe lại và ghi nhãn chuẩn. Script này không chạy rule engine hay gửi kết quả sang CRM.
+Script gán nhãn dùng Gipformer để tạo `Transcript_Cleaned`, rồi dùng Ollama để dự đoán `AI_Reason_Code`, `AI_Status_Group`, `AI_Call_Decision`, ngày hẹn và tóm tắt. Xem [hướng dẫn cài Gipformer và chạy batch](relabel-713.md). Script ghi từng dòng vào CSV ngay khi xong. Hai cột `Human_... (Điền tay)` dành cho người nghe lại và xác nhận nhãn.
 
 Audio mới nằm ở `data/recordings_import/audio/`, không phải ngay trong `data/`. Để thử 5 file trước:
 
 ```bash
-python backend/scripts/auto_label_ground_truth.py \
+OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py \
   --audio-dir data/recordings_import/audio \
   --output data/recordings_import/review_sample.csv \
   --limit 5
@@ -258,7 +258,7 @@ python backend/scripts/auto_label_ground_truth.py \
 Sau khi xem transcript và các mã AI trên mẫu, chạy toàn bộ từ thư mục project:
 
 ```bash
-python backend/scripts/auto_label_ground_truth.py
+OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py
 ```
 
-Lệnh không tham số mặc định đọc `data/recordings_import/audio/` (tính từ repo root), ghi `data/recordings_import/ground_truth_review_713_v3.csv`, kiểm tra đủ 713 WAV và bật `--resume`. Nếu chọn `--audio-dir` khác, script không ép số lượng 713; có thể truyền `--expected-count` theo lô đó. Lỗi từng file được ghi vào `ground_truth_review_713_v3_error_log.csv`; file thiếu dòng thành công sẽ được thử lại khi chạy lại cùng lệnh. Nếu 5 file liên tiếp lỗi, script dừng để kiểm tra Ollama/STT. Không mở và lưu CSV trong Excel khi script đang ghi vào nó. Dùng `--no-resume` nếu muốn tạo CSV mới có tên thời gian khi output đã tồn tại.
+Lệnh không tham số mặc định đọc `data/recordings_import/audio/`, kiểm tra đủ 713 WAV và ghi `data/recordings_import/auto_labels_gipformer.csv`. Nếu chọn `--audio-dir` khác, có thể truyền `--expected-count` theo lô đó. File thiếu nhãn được thử lại khi chạy lại cùng lệnh. Sau 5 lỗi liên tiếp, kiểm tra `auto_labels_gipformer_error_log.csv` để xác định lỗi Ollama hoặc STT. Dùng `--no-resume` để tạo CSV mới có tên thời gian khi output đã tồn tại.

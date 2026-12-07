@@ -1,6 +1,6 @@
 # Chạy lại nhãn AI cho 713 recording trên server
 
-Thực hiện từ `~/datacore/FollowUpAgent` trên `ood-master`, trong Conda env `datacore`. Script chỉ đọc WAV và ghi CSV review; nó **không** cập nhật database, tạo lịch follow-up hay gửi webhook CRM. Hai cột Human vẫn để trống để bạn nghe và điền nhãn thật.
+Thực hiện từ `~/datacore/FollowUpAgent` trên `ood-master`, trong Conda env `datacore`. Batch dùng Gipformer để chép audio và Gemma trên Ollama để dự đoán nhãn. Hai cột Human dành cho người duyệt.
 
 ## 1. Lấy phiên bản logic mới
 
@@ -23,18 +23,20 @@ find data/recordings_import/audio -maxdepth 1 -type f -name '*.wav' | wc -l
 ollama list
 ```
 
-Số WAV phải là **713**. Ở một terminal khác, giữ `ollama serve` đang chạy nếu chưa có tiến trình Ollama. Cấu hình model và STT đọc từ `.env` ở repo root; mặc định STT là PhoWhisper. Nếu muốn dùng Whisper v3 Turbo, phải xác nhận cấu hình server trước khi bắt đầu vì tên CSV thử nghiệm trên Mac không thay đổi model của server.
+Số WAV phải là **713** nếu chạy từ audio. Ollama cần có `gemma4:e4b` và chạy ở endpoint `OLLAMA_API_BASE_URL` trong `.env` ở repo root. Lệnh bên dưới đặt `OLLAMA_MODEL_NAME=gemma4:e4b` cho tiến trình batch.
+
+Nếu chạy từ WAV, cài thư viện Gipformer trong env `datacore` (Python 3.10–3.13).
+
+```bash
+python -m pip install 'sherpa-onnx>=1.13,<2' 'sherpa-onnx-core>=1.13,<2' 'huggingface-hub>=0.20' 'soundfile>=0.12,<1'
+```
 
 ## 3. Chạy 10 file đầu
 
-Dùng tên output mới để không resume nhầm CSV của taxonomy cũ. Script kiểm tra đủ 713 WAV trước khi xử lý 10 file đầu:
+Với WAV, script kiểm tra đủ 713 file trước khi xử lý 10 file đầu.
 
 ```bash
-python backend/scripts/auto_label_ground_truth.py \
-  --audio-dir data/recordings_import/audio \
-  --output data/recordings_import/ground_truth_review_713_merged.csv \
-  --expected-count 713 \
-  --limit 10 --resume
+OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py --limit 10
 ```
 
 Trong bộ ID đã gửi, `18522754.wav` và `18571597.wav` nằm trong 10 tên đầu khi sắp xếp. Kiểm tra hai dòng này, nghe audio và đọc summary; kết quả mong đợi lần lượt là `DI_LAM` và `HEN_PHONG_VAN` với ngày hẹn phỏng vấn trống. Đây là mốc so sánh, không đảm bảo model sẽ tự ra đúng; nếu lệch, xem trace trước khi chạy tiếp.
@@ -46,7 +48,7 @@ python - <<'PY'
 import csv
 from pathlib import Path
 
-path = Path('data/recordings_import/ground_truth_review_713_merged.csv')
+path = Path('data/recordings_import/auto_labels_gipformer.csv')
 with path.open(encoding='utf-8-sig', newline='') as handle:
     rows = list(csv.DictReader(handle))
 print('Số dòng thành công:', len(rows))
@@ -60,22 +62,37 @@ PY
 
 ## 4. Chạy toàn bộ và tiếp tục khi bị ngắt
 
-Sau khi 10 file đầu ổn, chạy lại cùng output **không có `--limit`**. `--resume` bỏ qua các dòng đã thành công và thử lại file chưa có trong CSV:
+Sau khi kiểm tra mẫu, mở tmux và chạy toàn bộ. Output của tiến trình vào file log.
 
 ```bash
-python backend/scripts/auto_label_ground_truth.py \
-  --audio-dir data/recordings_import/audio \
-  --output data/recordings_import/ground_truth_review_713_merged.csv \
-  --expected-count 713 --resume
+tmux new -s gipformer-label
 ```
 
-Nếu Ollama/STT ngắt hoặc script dừng sau 5 lỗi liên tiếp, khôi phục dịch vụ rồi **chạy lại đúng lệnh trên**. Không đổi tên output giữa các lần chạy, không mở rồi lưu CSV bằng Excel khi script đang ghi. Script chạy tuần tự; nó không có tùy chọn bỏ qua STT để chỉ phân loại lại transcript cũ.
+Trong tmux, chạy từ repo root với env `datacore` đã kích hoạt.
+
+```bash
+mkdir -p data/recordings_import
+OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py \
+  >> data/recordings_import/auto_labels_gipformer.log 2>&1
+```
+
+Nếu đã có hai file transcript Gipformer, đặt chúng trong `data/recordings_import/` và chạy lệnh sau để dùng transcript có sẵn. Chỉ chạy một tiến trình cho mỗi CSV.
+
+```bash
+OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py \
+  --transcripts data/recordings_import/gipformer_18483292_22052024.jsonl \
+                data/recordings_import/gipformer_remaining.jsonl \
+  --expected-count 713 \
+  >> data/recordings_import/auto_labels_gipformer.log 2>&1
+```
+
+Nhấn `Ctrl-b` rồi `d` để rời tmux. Đọc tiến độ trong `data/recordings_import/auto_labels_gipformer.log`. Nếu Ollama hoặc STT ngắt, chạy lại cùng lệnh và cùng output sau khi xử lý lỗi. Script bỏ qua các dòng đã có kết quả và thử lại các file chưa có nhãn.
 
 Ba file kết quả cạnh nhau:
 
-- `ground_truth_review_713_merged.csv`: dòng AI thành công, giữ nguyên hai cột Human để bạn điền tay.
-- `ground_truth_review_713_merged_decision_trace.jsonl`: output LLM từng lượt, câu bằng chứng, kết quả kiểm tra và quyết định cuối.
-- `ground_truth_review_713_merged_error_log.csv`: lỗi hoặc ca cần nghe lại. File có thể chưa tồn tại nếu chưa có lỗi.
+- `auto_labels_gipformer.csv` lưu nhãn AI và các cột dành cho người duyệt.
+- `auto_labels_gipformer_decision_trace.jsonl` lưu output LLM từng lượt, câu bằng chứng, kết quả kiểm tra và quyết định cuối.
+- `auto_labels_gipformer_error_log.csv` lưu lỗi hoặc ca cần nghe lại. File xuất hiện khi có lỗi hoặc ca cần duyệt.
 
 Error log là lịch sử các lần lỗi; một file đã lỗi có thể thành công ở lần resume sau. Đếm dòng thành công trong CSV thay vì `wc -l`, vì transcript có thể chứa xuống dòng. Chỉ khi nghe audio và điền cột Human thì CSV mới trở thành ground truth để đánh giá model.
 

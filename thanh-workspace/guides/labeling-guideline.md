@@ -30,10 +30,10 @@ Summary thường 3–5 câu, tối đa 8 câu khi nhiều dữ kiện: hồ sơ
 
 ## Chạy thử trên server
 
-Từ thư mục `~/datacore/FollowUpAgent`, script mặc định đọc `data/recordings_import/audio`, yêu cầu đủ 713 WAV và xuất sang `data/recordings_import/ground_truth_review_713_merged.csv`. Dùng các bước trong [hướng dẫn chạy 713 recording](relabel-713.md) để không resume nhầm CSV cũ.
+Từ thư mục `~/datacore/FollowUpAgent`, script mặc định đọc 713 WAV trong `data/recordings_import/audio`, chép bằng Gipformer và ghi nhãn AI vào `data/recordings_import/auto_labels_gipformer.csv`. Xem [hướng dẫn chạy 713 recording](relabel-713.md) để cài thư viện hoặc dùng JSONL có sẵn.
 
 ```bash
-python backend/scripts/auto_label_ground_truth.py --limit 10 --output data/recordings_import/ground_truth_review_713_merged.csv
+OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py --limit 10
 ```
 
 CSV dùng để người gán nhãn điền tay. File cùng tên hậu tố `_decision_trace.jsonl` ghi kết quả thô, mã đề xuất, câu bằng chứng, lần phân loại lại và quyết định guard theo từng audio. File `_error_log.csv` ghi các audio cần nghe lại/lỗi. Kiểm tra các ca nêu trên và 10 audio đầu trước khi chạy toàn bộ 713; không coi nhãn AI là ground truth khi chưa nghe và duyệt.
