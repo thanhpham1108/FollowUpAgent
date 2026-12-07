@@ -13,7 +13,7 @@ from pathlib import Path
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = BACKEND_ROOT.parent
 sys.path.append(str(BACKEND_ROOT))
-from app.classification.llm import ClassificationNeedsReview
+from app.classification.llm import ClassificationNeedsReview, LLMProcessingError, OllamaUnavailable
 from app.audio.normalizer import normalize_transcript
 from scripts import transcribe_gipformer as gipformer
 
@@ -159,6 +159,16 @@ async def main(
         return 2
 
     pending = set(names) - completed
+    if analyze_fn is None and pending:
+        from app.classification.llm import llm_service
+
+        try:
+            await llm_service.check_model_available()
+        except LLMProcessingError as exc:
+            print(f"Không thể bắt đầu phân tích: {exc}", file=sys.stderr, flush=True)
+            return 2
+        analyze_fn = llm_service.analyze_audio
+
     if transcripts is None and pending and transcribe_fn is None:
         try:
             recognizer = gipformer.create_recognizer(threads)
@@ -168,11 +178,6 @@ async def main(
 
         def transcribe_fn(path):
             return format_gipformer(gipformer.transcribe(recognizer, path))
-
-    if analyze_fn is None:
-        from app.classification.llm import llm_service
-
-        analyze_fn = llm_service.analyze_audio
 
     mode = "a" if output_csv.exists() else "x"
     encoding = "utf-8" if mode == "a" else "utf-8-sig"
@@ -268,6 +273,9 @@ async def main(
                 else:
                     writer.writerow([name, f"Lỗi: {exc}"] + [""] * (len(COLUMNS) - 2))
                     handle.flush()
+                if isinstance(exc, OllamaUnavailable):
+                    print("Dừng batch vì Ollama chưa sẵn sàng; chạy lại với cùng CSV sau khi khắc phục.", file=sys.stderr)
+                    break
                 if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
                     print(f"Dừng sau {MAX_CONSECUTIVE_ERRORS} lỗi liên tiếp; kiểm tra Ollama/STT rồi chạy lại.", file=sys.stderr)
                     break

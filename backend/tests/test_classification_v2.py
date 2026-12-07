@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
+import httpx
 
 from app.classification.codes import REASON_CODE_GROUP, ReasonCode
 from app.schemas.response import AnalysisResult
@@ -311,6 +312,60 @@ def test_truncated_model_json_is_reported_before_reason_guard():
         ))
     assert trace[0]["event"] == "model_response"
     assert trace[0]["parsed"] == {}
+
+
+def test_gemma_retries_empty_answer_and_still_runs_success_guard(monkeypatch):
+    monkeypatch.setattr(llm_module.settings, "OLLAMA_MODEL_NAME", "gemma4:e4b")
+    requests = []
+    responses = iter([
+        {"finish_reason": "length", "message": {"content": "", "reasoning": "draft"}},
+        {"finish_reason": "stop", "message": {"content": json.dumps({
+            "reason_code": "DI_LAM",
+            "candidate_evidence": "Anh mai mới ra",
+            "summary": "Ứng viên xác nhận mai đến nhận việc.",
+            "summary_needs_review": False,
+            "summary_review_reason": "",
+        })}},
+    ])
+
+    def respond(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [next(responses)], "usage": {"completion_tokens": 1100}})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    trace = []
+    with patch.object(llm_module.httpx, "AsyncClient", return_value=client):
+        result = asyncio.run(llm_module.llm_service.analyze_audio(
+            "[380–400s] Kênh 1: Anh mai mới ra.\n[400–405s] Kênh 2: Vâng, em chào anh.",
+            "Ứng viên", trace_callback=trace.append,
+        ))
+
+    assert [request["reasoning_effort"] for request in requests] == ["none", "none"]
+    assert [request["max_tokens"] for request in requests] == [1100, 2200]
+    assert trace[0]["finish_reason"] == "length"
+    assert trace[0]["has_reasoning"] is True
+    assert trace[0]["completion_tokens"] == 1100
+    assert trace[1]["request_attempt"] == 2
+    assert result.reason_code == ReasonCode.DI_LAM
+    assert result.status_group == 5
+    assert result.call_decision.value == "SUCCESS"
+
+
+def test_gipformer_hr_instructions_do_not_confirm_start():
+    evidence = "Thì em chuẩn bị đủ giúp cho chị nhé để khi nào mà em đi làm thì em có hồ sơ."
+    assert llm_module._needs_success_recheck(
+        {"reason_code": "DI_LAM", "candidate_evidence": evidence, "summary": "Ứng viên chuẩn bị giấy tờ."},
+        f"[220–240s] Kênh 1: À vâng.\n[220–240s] Kênh 2: {evidence}",
+    )
+
+
+def test_ollama_read_timeout_is_distinct_from_unavailable():
+    request = httpx.Request("POST", "http://localhost:11434/v1/chat/completions")
+    timeout = llm_module._ollama_request_error(httpx.ReadTimeout("", request=request))
+    offline = llm_module._ollama_request_error(httpx.ConnectError("refused", request=request))
+    assert "ReadTimeout" in str(timeout)
+    assert not isinstance(timeout, llm_module.OllamaUnavailable)
+    assert isinstance(offline, llm_module.OllamaUnavailable)
 
 
 def test_uncertain_summary_emits_review_event_without_changing_reason_code():
