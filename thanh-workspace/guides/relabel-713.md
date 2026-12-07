@@ -92,19 +92,20 @@ python -u backend/scripts/auto_label_ground_truth.py \
   >> data/recordings_import/auto_labels_gipformer.log 2>&1
 ```
 
-Nếu đã có hai file transcript Gipformer, đặt chúng trong `data/recordings_import/` và chạy lệnh sau để dùng transcript có sẵn. Chỉ chạy một tiến trình cho mỗi CSV.
+Nếu đã có hai file transcript Gipformer, đặt chúng trong `data/recordings_import/` và dùng lệnh sau để đánh giá Gemma trên cùng transcript với bộ nhãn tham chiếu. Batch giữ câu chữ và thứ tự các đoạn trong JSONL, thêm mốc giờ và số kênh khi ghép prompt, rồi chạy prompt và các kiểm tra nhãn HR hiện hành. Dùng CSV riêng cho lượt đánh giá này để các dòng đã lưu từ lượt trước không bị bỏ qua. Chỉ chạy một tiến trình cho mỗi CSV.
 
 ```bash
 python -u backend/scripts/auto_label_ground_truth.py \
   --transcripts data/recordings_import/gipformer_18483292_22052024.jsonl \
                 data/recordings_import/gipformer_remaining.jsonl \
   --expected-count 713 \
-  >> data/recordings_import/auto_labels_gipformer.log 2>&1
+  --output data/recordings_import/auto_labels_gipformer_jsonl.csv \
+  >> data/recordings_import/auto_labels_gipformer_jsonl.log 2>&1
 ```
 
-Nhấn `Ctrl-b` rồi `d` để rời tmux. Đọc tiến độ trong `data/recordings_import/auto_labels_gipformer.log`. Nếu Ollama hoặc STT ngắt, chạy lại cùng lệnh và cùng output sau khi xử lý lỗi. Script bỏ qua các dòng đã có kết quả và thử lại các file chưa có nhãn.
+Nhấn `Ctrl-b` rồi `d` để rời tmux. Đọc tiến độ trong file log đã chọn ở lệnh chạy. Nếu Ollama hoặc STT ngắt, chạy lại cùng lệnh và cùng output sau khi xử lý lỗi. Script bỏ qua các dòng đã có kết quả và thử lại các file chưa có nhãn.
 
-Ba file kết quả cạnh nhau:
+Ba file kết quả dùng cùng tên gốc. Ví dụ dưới đây là tên mặc định khi chưa đặt `--output`:
 
 - `auto_labels_gipformer.csv` lưu nhãn AI và các cột dành cho người duyệt.
 - `auto_labels_gipformer_decision_trace.jsonl` lưu output LLM từng lượt, câu bằng chứng, kết quả kiểm tra và quyết định cuối.

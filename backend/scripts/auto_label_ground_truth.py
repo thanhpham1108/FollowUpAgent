@@ -37,14 +37,15 @@ ERROR_COLUMNS = ["Time", "File_Name", "Error"]
 MAX_CONSECUTIVE_ERRORS = 5
 
 
-def format_gipformer(record: dict) -> dict:
+def format_gipformer(record: dict, *, normalize: bool = True) -> dict:
     lines = [
         f"[{segment['start']:g}–{segment['end']:g}s] Kênh {segment['channel']}: {segment['text']}"
         for segment in record["segments"]
         if segment["text"].strip()
     ]
+    text = "\n".join(lines)
     return {
-        "text": normalize_transcript("\n".join(lines)),
+        "text": normalize_transcript(text) if normalize else text,
         "duration_seconds": record["duration_seconds"],
     }
 
@@ -70,7 +71,7 @@ def read_gipformer_transcripts(paths: list[Path]) -> dict[str, dict]:
                     duration = record["duration_seconds"]
                     if type(duration) not in (int, float) or not (0 < duration < float("inf")):
                         raise ValueError("duration_seconds phải là số dương hữu hạn")
-                    transcripts[name] = format_gipformer(record)
+                    transcripts[name] = format_gipformer(record, normalize=False)
                 except (KeyError, TypeError, AttributeError, ValueError) as exc:
                     raise ValueError(f"{path}, dòng {index}: {exc}") from exc
     return transcripts
