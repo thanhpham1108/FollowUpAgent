@@ -23,7 +23,14 @@ find data/recordings_import/audio -maxdepth 1 -type f -name '*.wav' | wc -l
 curl -fsS http://localhost:11434/v1/models
 ```
 
-Số WAV phải là **713** nếu chạy từ audio. Ollama cần có `gemma4:e4b` và chạy ở endpoint `OLLAMA_API_BASE_URL` trong `.env` ở repo root. Lệnh bên dưới đặt `OLLAMA_MODEL_NAME=gemma4:e4b` cho tiến trình batch.
+Số WAV phải là **713** nếu chạy từ audio. Cập nhật hai dòng sau trong `.env` ở repo root trên server:
+
+```dotenv
+OLLAMA_API_BASE_URL=http://localhost:11434/v1
+OLLAMA_MODEL_NAME=gemma4:e4b
+```
+
+Nếu đã từng `export OLLAMA_MODEL_NAME` hoặc `OLLAMA_API_BASE_URL` trong shell, dùng `unset OLLAMA_MODEL_NAME OLLAMA_API_BASE_URL` để script lấy hai giá trị từ `.env`.
 
 Nếu bạn tự chạy `ollama serve`, giữ nó trong một session tmux riêng để đóng tab SSH mà dịch vụ vẫn chạy. Khi đã có tiến trình phục vụ endpoint, dùng tiến trình đó.
 
@@ -45,7 +52,7 @@ python -m pip install 'sherpa-onnx>=1.13,<2' 'sherpa-onnx-core>=1.13,<2' 'huggin
 Với WAV, script kiểm tra đủ 713 file trước khi xử lý 10 file đầu.
 
 ```bash
-OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py --limit 10
+python -u backend/scripts/auto_label_ground_truth.py --limit 10
 ```
 
 Trong bộ ID đã gửi, `18522754.wav` và `18571597.wav` nằm trong 10 tên đầu khi sắp xếp. Kiểm tra hai dòng này, nghe audio và đọc summary; kết quả mong đợi lần lượt là `DI_LAM` và `HEN_PHONG_VAN` với ngày hẹn phỏng vấn trống. Đây là mốc so sánh, không đảm bảo model sẽ tự ra đúng; nếu lệch, xem trace trước khi chạy tiếp.
@@ -81,14 +88,14 @@ Trong tmux, chạy từ repo root với env `datacore` đã kích hoạt.
 
 ```bash
 mkdir -p data/recordings_import
-OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py \
+python -u backend/scripts/auto_label_ground_truth.py \
   >> data/recordings_import/auto_labels_gipformer.log 2>&1
 ```
 
 Nếu đã có hai file transcript Gipformer, đặt chúng trong `data/recordings_import/` và chạy lệnh sau để dùng transcript có sẵn. Chỉ chạy một tiến trình cho mỗi CSV.
 
 ```bash
-OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py \
+python -u backend/scripts/auto_label_ground_truth.py \
   --transcripts data/recordings_import/gipformer_18483292_22052024.jsonl \
                 data/recordings_import/gipformer_remaining.jsonl \
   --expected-count 713 \
