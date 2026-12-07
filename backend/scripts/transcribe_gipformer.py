@@ -18,10 +18,6 @@ import re
 import sys
 from pathlib import Path
 
-import sherpa_onnx
-import soundfile as sf
-from huggingface_hub import hf_hub_download
-
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 IMPORT_DIR = DATA_DIR / "recordings_import"
 MODEL_ID = "g-group-ai-lab/gipformer-68M-rnnt"
@@ -45,6 +41,9 @@ def audio_batch(audio_dir):
 
 
 def create_recognizer(threads):
+    import sherpa_onnx
+    from huggingface_hub import hf_hub_download
+
     files = {
         "encoder": "encoder.onnx",
         "decoder": "decoder.onnx",
@@ -60,6 +59,8 @@ def create_recognizer(threads):
 
 
 def transcribe(recognizer, path):
+    import soundfile as sf
+
     segments = []
     with sf.SoundFile(path) as audio:
         rate = audio.samplerate

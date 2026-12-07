@@ -44,11 +44,24 @@ bash backend/deploy/setup_service.sh
 
 ```bash
 python backend/scripts/download_recordings.py --out-dir data/recordings_import --select all --download
-python backend/scripts/auto_label_ground_truth.py --limit 10
 PYTHONPATH=backend python -m eval.run_eval
 ```
 
-Script gán nhãn mặc định đọc `data/recordings_import/audio` và ghi CSV/trace vào `data/recordings_import`; nó không tự xác nhận ground truth. Xem [hướng dẫn tải audio](thanh-workspace/guides/audio-from-crm-api.md), [quy tắc gán nhãn hiện tại](thanh-workspace/guides/labeling-guideline.md), [ghi chú workspace](thanh-workspace/README.md) và [mục lục báo cáo](Reports/README.md).
+Xem [hướng dẫn tải audio](thanh-workspace/guides/audio-from-crm-api.md), [quy tắc gán nhãn hiện tại](thanh-workspace/guides/labeling-guideline.md), [ghi chú workspace](thanh-workspace/README.md) và [mục lục báo cáo](Reports/README.md).
+
+### Gán nhãn AI bằng Gipformer và Gemma trên server
+
+Chạy từ repo root trong Conda env `datacore`. Với đầu vào WAV, cài thêm thư viện Gipformer vào env đang dùng (Python 3.10–3.13).
+
+```bash
+conda activate datacore
+python -m pip install 'sherpa-onnx>=1.13,<2' 'sherpa-onnx-core>=1.13,<2' 'huggingface-hub>=0.20' 'soundfile>=0.12,<1'
+OLLAMA_MODEL_NAME=gemma4:e4b python -u backend/scripts/auto_label_ground_truth.py --limit 10
+```
+
+Script mặc định chép WAV bằng Gipformer từ `data/recordings_import/audio/`, sau đó gửi transcript sang Ollama. Endpoint lấy từ `OLLAMA_API_BASE_URL` trong `.env`. Kết quả ghi vào `data/recordings_import/auto_labels_gipformer.csv` cùng trace và error log. Bỏ `--limit 10` để chạy hết 713 file. Lần chạy tiếp theo bỏ qua các dòng đã có nhãn trong cùng CSV.
+
+Nếu đã có hai file JSONL Gipformer trên server, dùng `--transcripts` để chạy ngay bước phân loại. Chế độ này chỉ cần thư viện cho bước Ollama. Xem [hướng dẫn chạy 713 recording](thanh-workspace/guides/relabel-713.md) để lấy lệnh đầy đủ và cách chạy trong tmux.
 
 ### Chép WAV bằng Gipformer
 

@@ -40,8 +40,11 @@ thứ Hai tuần sau: {next_monday_date}; thứ Hai tới: {monday_after_next_da
 Thời lượng audio: {audio_duration_seconds} giây.
 Doanh nghiệp đối tác: """ + _COMPANIES + """
 Khu công nghiệp: """ + _PARKS + """
-Transcript chép liền mạch, chưa xác định người nói. HR thường giới thiệu và hỏi
-trước, ứng viên thường trả lời nhưng cũng có thể hỏi lại. Dựa vào mạch hỏi-đáp,
+Transcript chưa xác định vai người nói. Nếu có mốc thời gian và số kênh, các dòng
+cùng mốc thuộc cùng một đoạn audio và thứ tự các kênh trong đoạn không phải thứ
+tự lời thoại. Dùng số kênh để theo dõi giọng nói, không mặc định kênh nào là HR.
+HR thường giới thiệu và hỏi trước, ứng viên thường trả lời nhưng cũng có thể
+hỏi lại. Dựa vào mạch hỏi-đáp,
 cách xưng hô và đoạn cuối để suy ra vai nói; nếu không chắc, không gán lời HR
 cho ứng viên. Không biến lời HR đề xuất thành quyết định của ứng viên.
 Transcript:
