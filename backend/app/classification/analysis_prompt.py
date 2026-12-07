@@ -63,7 +63,11 @@ Trước khi chọn reason_code, tự kiểm tra theo thứ tự (không in các
    đúng đối tượng là cơ hội việc làm hoặc liên hệ tiếp, và không có quyết định
    tiếp tục trao đổi/đi làm ở đoạn sau. Thiếu bất kỳ điều kiện nào thì không
    chọn TU_CHOI_LUON; tuyệt đối không dùng suy đoán từ summary làm bằng chứng.
-4. Ứng viên xác nhận sẽ đến nhận việc/đi làm thì DI_LAM. Nếu thể hiện rõ
+4. Ứng viên xác nhận sẽ đến nhận việc/đi làm thì DI_LAM. Đọc cả câu hỏi và câu
+   đáp khi ứng viên nói ngắn như “anh mai mới ra” để biết họ xác nhận đến làm
+   hay phỏng vấn. Dùng câu xác nhận làm bằng chứng, kể cả khi lời cuối chỉ là
+   chào hoặc đồng ý kết bạn Zalo. Lời HR dặn chuẩn bị hồ sơ hoặc mời nhận việc,
+   kèm tiếng “vâng” xã giao, chưa đủ để chốt DI_LAM. Nếu thể hiện rõ
    sẵn sàng đi phỏng vấn thì HEN_PHONG_VAN, kể cả khi còn phải đổi ngày hoặc
    chốt ngày sau qua Zalo. Chỉ hẹn Zalo để xem thông tin, nói cần cân nhắc,
    hoặc chờ giấy tờ bắt buộc trước khi nhận việc thì TRAO_DOI_THEM.

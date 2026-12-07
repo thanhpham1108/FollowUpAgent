@@ -20,10 +20,30 @@ from app.classification.system_prompt import SYSTEM_PROMPT
 logger = logging.getLogger(__name__)
 VIETNAM_TZ = timezone(timedelta(hours=7), name="Asia/Ho_Chi_Minh")
 _WEEKDAYS_VI = ("thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ Nhật")
+OLLAMA_READ_TIMEOUT = 300.0
 
 
 class ClassificationNeedsReview(LLMProcessingError):
     """Không đủ bằng chứng để tự động chốt reason code."""
+
+
+class OllamaUnavailable(LLMProcessingError):
+    """Endpoint hoặc model Ollama chưa sẵn sàng để chạy batch."""
+
+
+def _ollama_request_error(exc: httpx.RequestError) -> LLMProcessingError:
+    detail = str(exc).strip() or "không có thông báo chi tiết"
+    if isinstance(exc, httpx.ReadTimeout):
+        return LLMProcessingError(
+            f"Ollama quá thời gian chờ phản hồi (ReadTimeout tại {exc.request.url})."
+        )
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
+        return OllamaUnavailable(
+            f"Không thể kết nối tới Ollama tại {exc.request.url} ({type(exc).__name__}): {detail}"
+        )
+    return LLMProcessingError(
+        f"Request tới Ollama tại {exc.request.url} thất bại ({type(exc).__name__}): {detail}"
+    )
 
 
 _REFUSAL_PATTERNS = (
@@ -66,6 +86,15 @@ _UNCERTAIN_COMMITMENT_PATTERNS = (
     r"\bchua (?:biet|chac|chot)\b",
     r"\bde (?:anh|em|minh) (?:xem|sap xep)\b",
     r"\b(?:hen|se) (?:goi|lien he) lai\b",
+    r"\b(?:neu|khi nao|luc nao|tuy)\b",
+    r"\b(?:chua|khong) (?:di lam|nhan viec|bat dau lam)\b",
+)
+_START_COMMITMENT_PATTERNS = (
+    r"\b(?:dong y|xac nhan|san sang) (?:di lam|nhan viec|den lam|bat dau lam)\b",
+    r"\b(?:anh|em|minh|toi|chi) (?:se )?(?:di lam|nhan viec|bat dau lam)\b",
+    r"\b(?:mai|hom nay|ngay kia) (?:anh|em|minh|toi|chi) (?:se |moi )?(?:ra|den|xuong|di lam|nhan viec)\b",
+    r"\b(?:anh|em|minh|toi|chi) (?:ngay )?mai (?:se |moi )?(?:ra|den|xuong|di lam|nhan viec)\b",
+    r"\b(?:anh|em|minh|toi|chi) (?:se )?(?:ra|den|xuong) (?:nha may |cong ty )?(?:de )?(?:di lam|nhan viec|bat dau lam)\b",
 )
 
 
@@ -80,9 +109,15 @@ def _candidate_quote_is_supported(quote: str, transcript: str) -> bool:
     if not quote_text:
         return False
     lines = transcript.splitlines()
-    labeled = any("Ứng viên:" in line for line in lines)
-    source = " ".join(line.split("Ứng viên:", 1)[1] for line in lines if "Ứng viên:" in line) if labeled else transcript
-    return quote_text in _plain_text(source)
+    candidate_lines = [line.split("Ứng viên:", 1)[1] for line in lines if "Ứng viên:" in line]
+    if candidate_lines:
+        return any(quote_text in _plain_text(line) for line in candidate_lines)
+    gipformer_lines = [
+        match[1] for line in lines if (match := re.match(r"^\[.*?\]\s*Kênh \d+:\s*(.*)", line))
+    ]
+    if gipformer_lines:
+        return any(quote_text in _plain_text(line) for line in gipformer_lines)
+    return quote_text in _plain_text(transcript)
 
 
 def _needs_refusal_recheck(parsed: dict, transcript: str) -> bool:
@@ -130,8 +165,11 @@ def _needs_success_recheck(parsed: dict, transcript: str) -> bool:
     summary = _plain_text(parsed.get("summary", ""))
     if any(re.search(pattern, evidence) for pattern in _UNCERTAIN_COMMITMENT_PATTERNS):
         return True
-    confirmed = any(re.search(pattern, evidence) for pattern in _POSITIVE_PATTERNS)
-    return not confirmed and any(re.search(pattern, summary) for pattern in _CONTINUATION_PATTERNS)
+    if re.search(r"\bphong van\b", evidence):
+        return True
+    return not any(re.search(pattern, evidence) for pattern in _START_COMMITMENT_PATTERNS) or bool(
+        re.search(r"\b(?:chua|khong|con thieu) (?:du giay to|du ho so|co can cuoc|co cccd|giay to bat buoc|ho so bat buoc)\b", summary)
+    )
 
 
 def _appointment_date(parsed: dict, reason_code: ReasonCode) -> str | None:
@@ -214,6 +252,24 @@ class LLMService:
         """Luôn trả về True vì Ollama chạy độc lập"""
         return True
 
+    async def check_model_available(self) -> None:
+        endpoint = f"{settings.OLLAMA_API_BASE_URL.rstrip('/')}/models"
+        model = settings.OLLAMA_MODEL_NAME
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.get(endpoint)
+                response.raise_for_status()
+                models = {entry["id"] for entry in response.json()["data"]}
+        except httpx.RequestError as exc:
+            raise _ollama_request_error(exc) from exc
+        except httpx.HTTPStatusError as exc:
+            raise OllamaUnavailable(f"Ollama trả HTTP {exc.response.status_code} tại {endpoint}.") from exc
+        except (KeyError, TypeError, ValueError) as exc:
+            raise OllamaUnavailable(f"Danh sách model từ {endpoint} có cấu trúc không hợp lệ.") from exc
+        default_tag = f"{model}:latest" if ":" not in model.rsplit("/", 1)[-1] else model
+        if model not in models and default_tag not in models:
+            raise OllamaUnavailable(f"Ollama đang chạy nhưng chưa có model {model} tại {endpoint}.")
+
     def _safe_parse_json(self, text: str) -> dict:
         """
         Hàm bóc tách phần JSON thuần từ dữ liệu thô sinh ra bởi LLM.
@@ -250,40 +306,77 @@ class LLMService:
         logger.error(f"Không thể bóc tách JSON từ response của LLM. Text gốc: {text[:300]}")
         return {}
 
-    async def _request_analysis(
-        self, client: httpx.AsyncClient, payload: dict, *,
-        trace_callback: Callable[[dict], None] | None = None, attempt: int = 1,
-    ) -> dict:
-        endpoint = f"{settings.OLLAMA_API_BASE_URL}/chat/completions"
-        response = await client.post(endpoint, json=payload)
+    async def _post_analysis(self, client: httpx.AsyncClient, payload: dict) -> httpx.Response:
+        endpoint = f"{settings.OLLAMA_API_BASE_URL.rstrip('/')}/chat/completions"
+        active_payload = payload
+        response = await client.post(endpoint, json=active_payload)
         for response_format in ({"type": "json_object"}, None):
             if response.status_code not in (400, 422) or not any(
                 marker in response.text.lower()
                 for marker in ("json_schema", "json schema", "response_format", "response format")
             ):
                 break
-            fallback_payload = dict(payload)
+            fallback_payload = dict(active_payload)
             if response_format is None:
                 fallback_payload.pop("response_format", None)
                 logger.warning("Ollama không hỗ trợ JSON mode; thử lại bằng prompt JSON thuần.")
             else:
                 fallback_payload["response_format"] = response_format
                 logger.warning("Ollama không hỗ trợ JSON Schema; thử lại bằng JSON mode.")
-            response = await client.post(endpoint, json=fallback_payload)
-        response.raise_for_status()
-        raw_text = response.json()["choices"][0]["message"]["content"]
-        parsed = self._safe_parse_json(raw_text)
-        if trace_callback is not None:
-            trace_callback({
-                "event": "model_response", "attempt": attempt,
-                "model": payload.get("model"), "raw_response": raw_text,
-                "parsed": parsed,
-            })
-        if not isinstance(parsed, dict) or not parsed.get("reason_code"):
-            raise LLMProcessingError(
-                "Ollama trả JSON không hợp lệ hoặc thiếu reason_code; "
-                "response có thể đã bị cắt giữa chừng."
+            active_payload = fallback_payload
+            response = await client.post(endpoint, json=active_payload)
+        if response.status_code == 404:
+            raise OllamaUnavailable(
+                f"Ollama trả HTTP 404 tại {endpoint}. Kiểm tra endpoint và model {payload['model']}."
             )
+        response.raise_for_status()
+        return response
+
+    async def _request_analysis(
+        self, client: httpx.AsyncClient, payload: dict, *,
+        trace_callback: Callable[[dict], None] | None = None, attempt: int = 1,
+    ) -> dict:
+        for request_attempt in (1, 2):
+            response = await self._post_analysis(client, payload)
+            try:
+                body = response.json()
+                choice = body["choices"][0]
+                message = choice["message"]
+                if not isinstance(message, dict):
+                    raise TypeError("message không phải object")
+            except (ValueError, LookupError, TypeError) as exc:
+                raise LLMProcessingError("Ollama trả response thiếu choices[0].message hợp lệ.") from exc
+            content = message.get("content")
+            raw_text = content if isinstance(content, str) else ""
+            finish_reason = choice.get("finish_reason")
+            has_reasoning = bool(message.get("reasoning") or message.get("reasoning_content") or message.get("thinking"))
+            usage = body.get("usage") or {}
+            parsed = self._safe_parse_json(raw_text) if raw_text.strip() else {}
+            if trace_callback is not None:
+                trace_callback({
+                    "event": "model_response", "attempt": attempt, "request_attempt": request_attempt,
+                    "model": payload.get("model"), "raw_response": raw_text, "parsed": parsed,
+                    "finish_reason": finish_reason, "has_reasoning": has_reasoning,
+                    "prompt_tokens": usage.get("prompt_tokens"),
+                    "completion_tokens": usage.get("completion_tokens"),
+                    "max_tokens": payload.get("max_tokens"),
+                })
+            reason_code = parsed.get("reason_code") if isinstance(parsed, dict) else None
+            if finish_reason != "length" and isinstance(reason_code, str) and (
+                reason_code in REASON_CODE_GROUP or reason_code in _LEGACY_REASON_CODE_ALIASES
+            ):
+                break
+            if finish_reason == "length":
+                problem = "Ollama chạm giới hạn token trước khi hoàn tất JSON."
+            elif not raw_text.strip():
+                problem = "Ollama trả nội dung rỗng."
+            else:
+                problem = "Ollama trả JSON không hợp lệ hoặc reason_code không nằm trong bộ mã."
+            detail = f"{problem} finish_reason={finish_reason!r}, has_reasoning={has_reasoning}."
+            if request_attempt == 2:
+                raise LLMProcessingError(detail)
+            logger.warning("%s Thử lại một lần với ngân sách token lớn hơn.", detail)
+            payload = {**payload, "max_tokens": 2200}
         if not isinstance(parsed.get("summary_needs_review"), bool):
             parsed["summary_needs_review"] = True
             parsed["summary_review_reason"] = "Model không báo trạng thái kiểm tra summary."
@@ -346,12 +439,13 @@ class LLMService:
                     },
                 },
                 "temperature": 0.0,  # Tối thiểu sáng tạo -> JSON phải chuẩn xác
-                "max_tokens": 1100
+                "max_tokens": 1100,
             }
+            if settings.OLLAMA_MODEL_NAME.rsplit("/", 1)[-1].split(":", 1)[0] == "gemma4":
+                payload["reasoning_effort"] = "none"
 
-            # Gửi HTTP Request bất đồng bộ (Tăng timeout lên 300s để phòng hờ Ollama load model lần đầu quá lâu)
             fell_back_to_follow_up = False
-            async with httpx.AsyncClient(timeout=300.0) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(OLLAMA_READ_TIMEOUT, connect=5.0)) as client:
                 parsed_data = await self._request_analysis(
                     client, payload, trace_callback=trace_callback, attempt=1,
                 )
@@ -374,7 +468,7 @@ class LLMService:
                         "việc làm, chọn mã theo mức thiện chí; không suy diễn từ "
                         "nơi từng làm hoặc một lời phủ định riêng lẻ."
                         if refusal_needs_recheck else
-                        "Đọc lại transcript từ đầu. Phân biệt ứng viên xác nhận "
+                        "Đọc lại transcript từ đầu, chú ý đoạn cuối. Phân biệt ứng viên xác nhận "
                         "sẽ đến nhận việc với một khả năng còn điều kiện hoặc "
                         "lời HR đề xuất. Nếu ứng viên sẵn sàng phỏng vấn nhưng cần "
                         "đổi lịch, chọn HEN_PHONG_VAN với appointment_date=null. "
@@ -477,8 +571,10 @@ class LLMService:
             return result
 
         except httpx.RequestError as e:
-            logger.error(f"Lỗi kết nối tới Ollama: {e}")
-            raise LLMProcessingError(f"Không thể kết nối tới Ollama API: {e}")
+            error = _ollama_request_error(e)
+            if trace_callback is not None:
+                trace_callback({"event": "final", "outcome": "error", "error": str(error)})
+            raise error from e
         except LLMProcessingError as e:
             if trace_callback is not None:
                 trace_callback({"event": "final", "outcome": "review_or_error", "error": str(e)})

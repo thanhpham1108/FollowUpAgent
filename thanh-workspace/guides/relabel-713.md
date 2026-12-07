@@ -20,10 +20,19 @@ Nếu đã có nhánh này trên server, dùng `git switch refactor/repo-layout`
 ```bash
 conda activate datacore
 find data/recordings_import/audio -maxdepth 1 -type f -name '*.wav' | wc -l
-ollama list
+curl -fsS http://localhost:11434/v1/models
 ```
 
 Số WAV phải là **713** nếu chạy từ audio. Ollama cần có `gemma4:e4b` và chạy ở endpoint `OLLAMA_API_BASE_URL` trong `.env` ở repo root. Lệnh bên dưới đặt `OLLAMA_MODEL_NAME=gemma4:e4b` cho tiến trình batch.
+
+Nếu bạn tự chạy `ollama serve`, giữ nó trong một session tmux riêng để đóng tab SSH mà dịch vụ vẫn chạy. Khi đã có tiến trình phục vụ endpoint, dùng tiến trình đó.
+
+```bash
+tmux new -s ollama
+ollama serve
+```
+
+Nhấn `Ctrl-b` rồi `d` ở session Ollama trước khi vào session gán nhãn. Kiểm tra `ollama ps` sau khi model đã tải nếu transcript dài hoặc hay timeout. Cột `CONTEXT` cho biết context đang cấp, còn `PROCESSOR` cho biết model chạy trên CPU hay GPU. Nếu log Ollama báo cắt prompt, tăng `OLLAMA_CONTEXT_LENGTH` khi khởi động dịch vụ theo bộ nhớ server.
 
 Nếu chạy từ WAV, cài thư viện Gipformer trong env `datacore` (Python 3.10–3.13).
 
@@ -95,5 +104,9 @@ Ba file kết quả cạnh nhau:
 - `auto_labels_gipformer_error_log.csv` lưu lỗi hoặc ca cần nghe lại. File xuất hiện khi có lỗi hoặc ca cần duyệt.
 
 Error log là lịch sử các lần lỗi; một file đã lỗi có thể thành công ở lần resume sau. Đếm dòng thành công trong CSV thay vì `wc -l`, vì transcript có thể chứa xuống dòng. Chỉ khi nghe audio và điền cột Human thì CSV mới trở thành ground truth để đánh giá model.
+
+Batch kiểm tra endpoint và model trước khi chép WAV. `ConnectError` / `ConnectTimeout` khiến batch dừng để tiếp tục sau. `ReadTimeout` cho biết request đã gửi nhưng chưa nhận được dữ liệu trong thời gian chờ. Với phản hồi rỗng hoặc JSON không hợp lệ, xem `finish_reason`, `has_reasoning` và số token trong trace. Batch thử lại một lần trước khi ghi lỗi cho file đó.
+
+Chạy thử với `--output data/recordings_import/auto_labels_gipformer_recheck.csv` nếu muốn đánh giá lại các dòng cũ đã được chấp nhận. Chạy tiếp với cùng CSV cũ sẽ giữ các dòng đó.
 
 **Lưu ý ngày:** Prompt lấy ngày hiện tại trên server. Với recording được ghi vào ngày khác, “mai”, “thứ Hai tới”, “ngày 13/14” cần được người nghe đối chiếu lại với thời điểm cuộc gọi trước khi điền Human appointment date.

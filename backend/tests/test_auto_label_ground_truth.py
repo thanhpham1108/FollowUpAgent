@@ -5,7 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
+from app.classification.llm import OllamaUnavailable, llm_service
 from scripts.auto_label_ground_truth import (
     DEFAULT_AUDIO_DIR,
     DEFAULT_OUTPUT_CSV,
@@ -26,6 +28,22 @@ def analysis_result():
 
 
 class AutoLabelTests(unittest.TestCase):
+    def test_unavailable_ollama_stops_before_transcribing_or_opening_csv(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "1.wav").touch()
+            output = root / "review.csv"
+
+            def transcribe(path):
+                self.fail(f"Không được chép audio khi Ollama chưa sẵn sàng: {path}")
+
+            check = AsyncMock(side_effect=OllamaUnavailable("Ollama chưa chạy"))
+            with patch.object(llm_service, "check_model_available", check):
+                result = asyncio.run(main(root, output, transcribe_fn=transcribe))
+            self.assertEqual(result, 2)
+            self.assertFalse(output.exists())
+            check.assert_awaited_once()
+
     def test_cli_defaults_target_new_batch_and_guard_713_files(self):
         args = parse_args([])
         self.assertEqual(args.audio_dir, DEFAULT_AUDIO_DIR)
