@@ -45,3 +45,5 @@ Thumbs.db
 # Agent skills
 .agents/
 skills-lock.json
+
+/thanh-workspace/
