@@ -114,7 +114,7 @@ ALL_PARTNER_COMPANIES: List[str] = [
     "WOOYANG VINA II",
     "XINHAO VN",
     "YS VINA",
-    "GAOJIA OPTOELECTRONIC TECHNOLOGY VIỆT NAM"
+    "GAOJIA OPTOELECTRONIC TECHNOLOGY VIỆT NAM",
 ]
 
 MAJOR_INDUSTRIAL_PARKS: List[str] = [
@@ -148,10 +148,16 @@ MAJOR_INDUSTRIAL_PARKS: List[str] = [
     "Bảo Minh",
 ]
 
-def get_companies_prompt_string() -> str:
+
+def format_partner_companies() -> str:
     """Trả về chuỗi danh sách các doanh nghiệp đối tác để tiêm vào Prompt."""
     return ", ".join(ALL_PARTNER_COMPANIES)
 
-def get_industrial_parks_prompt_string() -> str:
+
+def format_industrial_parks() -> str:
     """Trả về chuỗi danh sách các khu công nghiệp trọng điểm để tiêm vào Prompt."""
     return ", ".join(MAJOR_INDUSTRIAL_PARKS)
+
+
+get_companies_prompt_string = format_partner_companies
+get_industrial_parks_prompt_string = format_industrial_parks

@@ -1,0 +1,6 @@
+# Gipformer ONNX transcription dependencies (PEP 723 from backend/scripts/transcribe_gipformer.py)
+# Supported Python range: >=3.10,<3.14
+huggingface-hub>=0.20
+sherpa-onnx>=1.13,<2
+sherpa-onnx-core>=1.13,<2
+soundfile>=0.12,<1

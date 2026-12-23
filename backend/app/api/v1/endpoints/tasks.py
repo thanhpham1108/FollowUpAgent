@@ -1,21 +1,23 @@
-# -------------------------------------------------------
-# app/api/v1/endpoints/tasks.py
-# API tra cứu trạng thái xử lý task (Polling)
-# -------------------------------------------------------
-import logging
-from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
-from app.schemas.response import TaskStatusResponse
-from app.core.database import SessionLocal
-from app.core.models import CallRecord
+"""Map the v1 polling projection to its public response."""
 
-logger = logging.getLogger(__name__)
+from dataclasses import asdict
+
+from fastapi import APIRouter, HTTPException, status
+
+from app.api.dependencies import Services
+from app.schemas.response import TaskStatusResponse
 
 router = APIRouter()
 
 
-@router.get("/{task_id}", response_model=TaskStatusResponse)
-async def get_task_status(task_id: str):
+@router.get(
+    "/{task_id}",
+    response_model=TaskStatusResponse,
+    name="get_task_status",
+    operation_id="get_task_status_api_v1_tasks__task_id__get",
+    summary="Get Task Status",
+)
+async def get_analysis_status(task_id: str, services: Services) -> TaskStatusResponse:
     """
     Tra cứu trạng thái xử lý của một task theo task_id.
     CRM sử dụng endpoint này để kiểm tra tiến trình (Polling).
@@ -27,24 +29,13 @@ async def get_task_status(task_id: str):
     - failed: Pipeline xử lý gặp lỗi
     - webhook_failed: Phân tích xong nhưng gửi Webhook thất bại
     """
-    async with SessionLocal() as db:
-        result = await db.execute(
-            select(CallRecord).where(CallRecord.id == task_id)
+    record = await services.lookup(task_id)
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy task với mã: {task_id}",
         )
-        record = result.scalar_one_or_none()
+    return TaskStatusResponse(**asdict(record))
 
-        if not record:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Không tìm thấy task với mã: {task_id}"
-            )
 
-        return TaskStatusResponse(
-            task_id=record.id,
-            status=record.status.value,
-            contact_name=record.contact_name,
-            summary=record.summary,
-            intent=record.intent,
-            error_message=record.error_message,
-            created_at=record.created_at
-        )
+get_task_status = get_analysis_status

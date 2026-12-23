@@ -1,23 +1,8 @@
-# -------------------------------------------------------
-# app/core/config.py
-# Load biến môi trường (ENV) cho hệ thống
-# -------------------------------------------------------
-# Sử dụng Pydantic BaseSettings để tự động đọc từ .env
-#
-# Các biến cần cấu hình:
-#   - WEBHOOK_URL        : URL webhook của CRM
-#   - LLM_MODEL_PATH     : Đường dẫn tới file model GGUF
-#   - AUDIO_DOWNLOAD_DIR : Thư mục tạm chứa audio (default: ./data)
-#   - MAX_AUDIO_SIZE_MB  : Giới hạn kích thước audio (default: 500)
-#   - WEBHOOK_MAX_RETRIES: Số lần retry webhook (default: 3)
-#   - WEBHOOK_RETRY_BACKOFF: Thời gian chờ cơ bản (default: 1.0s)
-#   - LOG_LEVEL          : Mức log (default: INFO)
-#   - ALLOWED_AUDIO_EXTENSIONS: Định dạng audio cho phép
-#
-# TODO: Implement Settings class
-# -------------------------------------------------------
-from pydantic_settings import BaseSettings
+"""Settings used by the v1 runtime and optional inference adapters."""
+
 from typing import List, Union
+
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
@@ -26,7 +11,7 @@ class Settings(BaseSettings):
     APP_HOST: str = "0.0.0.0"
     APP_PORT: int = 8000
     SECRET_KEY: str = "change-me"
-    LOG_LEVEL: str = "INFO"  # <-- Thêm theo yêu cầu comment
+    LOG_LEVEL: str = "INFO"
 
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://thanhpnc:password@localhost:5432/followup_agent"
@@ -34,14 +19,14 @@ class Settings(BaseSettings):
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # Audio & Thư mục tạm (Bổ sung theo yêu cầu comment)
+    # Audio & Thư mục tạm
     AUDIO_DOWNLOAD_DIR: str = "./data"
     MAX_AUDIO_SIZE_MB: int = 500
     # Có thể để List[str] hoặc str. Nếu dùng .env thì str tiện phân tách bằng dấu phẩy
     ALLOWED_AUDIO_EXTENSIONS: Union[str, List[str]] = "mp3,wav,m4a,ogg"
 
-    # CRM Webhooks & Retry (Bổ sung đầy đủ theo yêu cầu comment)
-    WEBHOOK_URL: str = ""  # Gốc yêu cầu WEBHOOK_URL
+    # CRM Webhooks & Retry
+    WEBHOOK_URL: str = ""
     CRM_WEBHOOK_URL: str = ""
     CRM_SALES_WEBHOOK_URL: str = ""
     WEBHOOK_MAX_RETRIES: int = 3
@@ -70,12 +55,12 @@ class Settings(BaseSettings):
             return self.ALLOWED_AUDIO_EXTENSIONS
         return [ext.strip().lower() for ext in self.ALLOWED_AUDIO_EXTENSIONS.split(",")]
 
-    # Cấu hình Pydantic v2 (Khuyên dùng thay cho class Config cũ)
-    model_config = {
-        "env_file": ".env",
-        "extra": "ignore"
-    }
+    model_config = {"env_file": ".env", "extra": "ignore"}
 
 
-# Khởi tạo một instance duy nhất để import và dùng toàn bộ project
-settings = Settings()
+def load_settings() -> Settings:
+    """Load settings using the existing environment and dotenv precedence."""
+    return Settings()
+
+
+settings = load_settings()

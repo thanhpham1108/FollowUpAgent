@@ -1,5 +1,5 @@
 # -------------------------------------------------------
-# tests/eval/run_eval.py
+# eval/run_eval.py
 # Script chính để chạy Evaluation Pipeline
 # -------------------------------------------------------
 # Chạy từ repo root: PYTHONPATH=backend python -m eval.run_eval
@@ -17,14 +17,13 @@ from pathlib import Path
 from typing import Optional
 
 # ── Setup path để import được app.* ──────────────────────────────────────────
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(BACKEND_ROOT))
+if not __package__ or __package__.startswith("backend."):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.classification.llm import llm_service
-from eval.judge import llm_judge
+from eval.ollama_judge import llm_judge
 
-# ── Logging cơ bản (chỉ in WARNING trở lên để console không rối) ─────────────
-logging.basicConfig(level=logging.WARNING, format="%(levelname)s | %(name)s | %(message)s")
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
 logger = logging.getLogger("eval")
 
 DATASET_PATH = Path(__file__).parent / "dataset" / "samples.json"
@@ -35,7 +34,7 @@ REPORT_DIR = Path(__file__).parent / "reports"
 def _print_header():
     print("\n" + "=" * 80)
     print("  FollowUpAgent — LLM-as-a-Judge Evaluation Report")
-    print(f"  Worker : qwen2.5:7b-instruct  |  Judge : llama3.1")
+    print("  Worker : qwen2.5:7b-instruct  |  Judge : llama3.1")
     print(f"  Run at : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print("=" * 80)
 
@@ -74,7 +73,7 @@ def _print_critique(case_id: str, critique: Optional[str]):
 
 
 # ── Hàm chạy 1 sample ─────────────────────────────────────────────────────────
-async def _run_single_sample(sample: dict) -> dict:
+async def evaluate_sample(sample: dict) -> dict:
     """
     Chạy 1 sample qua Qwen2.5 (Worker) rồi Llama3.1 (Judge).
     Trả về dict kết quả để tổng hợp báo cáo.
@@ -129,8 +128,12 @@ async def _run_single_sample(sample: dict) -> dict:
     }
 
 
+_run_single_sample = evaluate_sample
+
+
 # ── Main ───────────────────────────────────────────────────────────────────────
 async def main():
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s | %(name)s | %(message)s")
     # Tiền kiểm tra
     print("\n[Pre-check] Kiểm tra Judge Model (llama3.1)...", end=" ")
     if not llm_judge.check_availability():
@@ -150,7 +153,7 @@ async def main():
     results = []
     for idx, sample in enumerate(samples, start=1):
         print(f"\n  Đang xử lý [{idx:02d}/{len(samples)}] {sample['id']}...", end=" ", flush=True)
-        result = await _run_single_sample(sample)
+        result = await evaluate_sample(sample)
         results.append(result)
         print("done")
 
@@ -175,30 +178,30 @@ async def main():
 
     judge_samples = [r for r in results if r["hallucination_score"] is not None]
     avg_hallucination = (
-        sum(r["hallucination_score"] for r in judge_samples) / len(judge_samples)
-        if judge_samples else None
+        sum(r["hallucination_score"] for r in judge_samples) / len(judge_samples) if judge_samples else None
     )
-    avg_logic = (
-        sum(r["logic_score"] for r in judge_samples) / len(judge_samples)
-        if judge_samples else None
-    )
+    avg_logic = sum(r["logic_score"] for r in judge_samples) / len(judge_samples) if judge_samples else None
 
     print("\n" + "=" * 80)
     print("  TỔNG KẾT")
     print("=" * 80)
-    print(f"  📊 Deterministic (Exact Match)")
-    print(f"     Status Group Accuracy : {group_correct}/{total} ({group_correct/total*100:.1f}%)")
-    print(f"     Reason Code Accuracy  : {code_correct}/{total} ({code_correct/total*100:.1f}%)")
+    print("  📊 Deterministic (Exact Match)")
+    print(f"     Status Group Accuracy : {group_correct}/{total} ({group_correct / total * 100:.1f}%)")
+    print(f"     Reason Code Accuracy  : {code_correct}/{total} ({code_correct / total * 100:.1f}%)")
     print()
-    print(f"  🤖 Judge Score (Llama3.1 chấm Qwen2.5)")
-    if avg_hallucination is not None:
-        print(f"     Avg Hallucination Score : {avg_hallucination:.2f}/5.00  {'🟢' if avg_hallucination >= 4 else '🟡' if avg_hallucination >= 3 else '🔴'}")
-        print(f"     Avg Logic Score         : {avg_logic:.2f}/5.00  {'🟢' if avg_logic >= 4 else '🟡' if avg_logic >= 3 else '🔴'}")
+    print("  🤖 Judge Score (Llama3.1 chấm Qwen2.5)")
+    if avg_hallucination is not None and avg_logic is not None:
+        print(
+            f"     Avg Hallucination Score : {avg_hallucination:.2f}/5.00  {'🟢' if avg_hallucination >= 4 else '🟡' if avg_hallucination >= 3 else '🔴'}"
+        )
+        print(
+            f"     Avg Logic Score         : {avg_logic:.2f}/5.00  {'🟢' if avg_logic >= 4 else '🟡' if avg_logic >= 3 else '🔴'}"
+        )
     else:
         print("     Không có dữ liệu Judge (Judge Model lỗi hoặc chưa chạy)")
     print("=" * 80)
 
-    # ── Lưu report ra file markdown ───────────────────────────────────────────
+    # ── Lưu report ra file JSON ───────────────────────────────────────────
     REPORT_DIR.mkdir(exist_ok=True)
     report_path = REPORT_DIR / f"eval_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     with open(report_path, "w", encoding="utf-8") as f:
@@ -209,8 +212,8 @@ async def main():
                 "judge_model": "llama3.1",
                 "summary": {
                     "total": total,
-                    "group_accuracy": f"{group_correct/total*100:.1f}%",
-                    "code_accuracy": f"{code_correct/total*100:.1f}%",
+                    "group_accuracy": f"{group_correct / total * 100:.1f}%",
+                    "code_accuracy": f"{code_correct / total * 100:.1f}%",
                     "avg_hallucination": round(avg_hallucination, 2) if avg_hallucination else None,
                     "avg_logic": round(avg_logic, 2) if avg_logic else None,
                 },

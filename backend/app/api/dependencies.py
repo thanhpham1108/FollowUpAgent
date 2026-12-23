@@ -1,53 +1,55 @@
-# -------------------------------------------------------
-# app/api/dependencies.py
-# Quản lý dependency injection (VD: auth, db session)
-# -------------------------------------------------------
-# TODO: get_settings() → return Settings instance
-# TODO: get_llm_service() → return LLMService singleton
-# TODO: (Future) get_db_session() → return DB session
-# TODO: (Future) verify_api_key() → auth dependency
-# -------------------------------------------------------
-# -------------------------------------------------------
-# app/api/dependencies.py
-# Quản lý dependency injection (auth, db session, settings, llm)
-# -------------------------------------------------------
-from typing import Generator
-from fastapi import Depends, Header, status
-from fastapi.exceptions import HTTPException
-from sqlalchemy.orm import Session
+"""Resolve v1 services from the app, without creating sessions for background work."""
 
-from app.core.config import settings, Settings
-from app.core.database import SessionLocal
-from app.classification.llm import llm_service, LLMService
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Annotated
+
+from fastapi import Depends, Header, HTTPException, Request, status
+
+from app.analysis.contracts import AnalyzeRecording, TaskSnapshot
+from app.core.config import Settings, settings
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.classification.llm import LLMService
+
+
+@dataclass(frozen=True)
+class ApiServices:
+    analyze: Callable[[AnalyzeRecording], Awaitable[None]]
+    lookup: Callable[[str], Awaitable[TaskSnapshot | None]]
+    is_ready: Callable[[], bool]
+    startup: Callable[[], Awaitable[None]]
+
+
+def get_services(request: Request) -> ApiServices:
+    return request.app.state.services
+
+
+Services = Annotated[ApiServices, Depends(get_services)]
 
 
 def get_settings() -> Settings:
-    """Trả về instance Settings dùng chung (đã load từ .env)."""
     return settings
 
 
-def get_llm_service() -> LLMService:
-    """Trả về LLMService singleton đã được load ở startup (main.py)."""
+def get_llm_service() -> "LLMService":
+    from app.classification.llm import llm_service
+
     return llm_service
 
 
-def get_db_session() -> Generator[Session, None, None]:
-    """
-    Dependency cấp DB session theo từng request, tự đóng session sau khi
-    response trả về (kể cả khi có exception).
+async def get_db_session() -> AsyncIterator["AsyncSession"]:
+    """Legacy request dependency. The background use case opens its own session."""
+    from app.persistence.session import get_session_factory
 
-    Dùng cho các endpoint đồng bộ (không phải background task — trong
-    process_candidate_audio hiện đang tự gọi SessionLocal() trực tiếp vì
-    chạy ngoài vòng đời request/response của FastAPI).
-    """
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+    factory = get_session_factory()
+    async with factory() as session:
+        yield session
 
 
-def verify_api_key(x_api_key: str = Header(default=None)) -> None:
+def verify_api_key(x_api_key: str | None = Header(default=None)) -> None:
     """
     Auth dependency đơn giản dựa trên header X-API-Key, so sánh với
     settings.SECRET_KEY.

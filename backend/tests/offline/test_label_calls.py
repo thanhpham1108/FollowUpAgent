@@ -72,8 +72,16 @@ class AutoLabelTests(unittest.TestCase):
                     raise RuntimeError("Ollama unavailable")
                 return analysis_result()
 
-            first = asyncio.run(main(audio_dir, output, resume=True, expected_count=3,
-                                     transcribe_fn=transcribe, analyze_fn=fail_second))
+            first = asyncio.run(
+                main(
+                    audio_dir,
+                    output,
+                    resume=True,
+                    expected_count=3,
+                    transcribe_fn=transcribe,
+                    analyze_fn=fail_second,
+                )
+            )
             self.assertEqual(first, 1)
             with output.open(encoding="utf-8-sig", newline="") as handle:
                 rows = list(csv.DictReader(handle))
@@ -93,8 +101,16 @@ class AutoLabelTests(unittest.TestCase):
                 called.append(transcript)
                 return analysis_result()
 
-            second = asyncio.run(main(audio_dir, output, resume=True, expected_count=3,
-                                      transcribe_fn=transcribe, analyze_fn=succeed))
+            second = asyncio.run(
+                main(
+                    audio_dir,
+                    output,
+                    resume=True,
+                    expected_count=3,
+                    transcribe_fn=transcribe,
+                    analyze_fn=succeed,
+                )
+            )
             self.assertEqual(second, 0)
             self.assertEqual(called, ["2"])
             with output.open(encoding="utf-8-sig", newline="") as handle:
@@ -112,19 +128,32 @@ class AutoLabelTests(unittest.TestCase):
             output = root / "review.csv"
 
             async def analyze(transcript, contact_name, **kwargs):
-                kwargs["trace_callback"]({
-                    "event": "model_response", "attempt": 1,
-                    "model": "test-model", "raw_response": '{"reason_code":"TRAO_DOI_THEM"}',
-                    "parsed": {"reason_code": "TRAO_DOI_THEM", "candidate_evidence": "Gửi Zalo anh xem"},
-                })
-                kwargs["trace_callback"]({"event": "final", "outcome": "accepted", "reason_code": "TRAO_DOI_THEM"})
+                kwargs["trace_callback"](
+                    {
+                        "event": "model_response",
+                        "attempt": 1,
+                        "model": "test-model",
+                        "raw_response": '{"reason_code":"TRAO_DOI_THEM"}',
+                        "parsed": {"reason_code": "TRAO_DOI_THEM", "candidate_evidence": "Gửi Zalo anh xem"},
+                    }
+                )
+                kwargs["trace_callback"](
+                    {"event": "final", "outcome": "accepted", "reason_code": "TRAO_DOI_THEM"}
+                )
                 return analysis_result()
 
-            assert asyncio.run(main(
-                audio_dir, output, expected_count=1,
-                transcribe_fn=lambda path: {"text": "Gửi Zalo anh xem"},
-                analyze_fn=analyze,
-            )) == 0
+            assert (
+                asyncio.run(
+                    main(
+                        audio_dir,
+                        output,
+                        expected_count=1,
+                        transcribe_fn=lambda path: {"text": "Gửi Zalo anh xem"},
+                        analyze_fn=analyze,
+                    )
+                )
+                == 0
+            )
             with output.open(encoding="utf-8-sig", newline="") as handle:
                 row = next(csv.DictReader(handle))
             self.assertNotIn("candidate_evidence", row)
@@ -143,21 +172,34 @@ class AutoLabelTests(unittest.TestCase):
             output = root / "review.csv"
 
             async def analyze(transcript, contact_name, **kwargs):
-                kwargs["trace_callback"]({
-                    "event": "fallback", "reason_code": "TRAO_DOI_THEM",
-                    "requires_review": True,
-                })
+                kwargs["trace_callback"](
+                    {
+                        "event": "fallback",
+                        "reason_code": "TRAO_DOI_THEM",
+                        "requires_review": True,
+                    }
+                )
                 return SimpleNamespace(
-                    status_group=3, reason_code="TRAO_DOI_THEM",
-                    call_decision="FOLLOW_UP", appointment_date=None,
-                    follow_up_days=None, summary="Cần nghe lại audio.",
+                    status_group=3,
+                    reason_code="TRAO_DOI_THEM",
+                    call_decision="FOLLOW_UP",
+                    appointment_date=None,
+                    follow_up_days=None,
+                    summary="Cần nghe lại audio.",
                 )
 
-            assert asyncio.run(main(
-                audio_dir, output, expected_count=1,
-                transcribe_fn=lambda path: {"text": "Anh đang đi làm rồi"},
-                analyze_fn=analyze,
-            )) == 0
+            assert (
+                asyncio.run(
+                    main(
+                        audio_dir,
+                        output,
+                        expected_count=1,
+                        transcribe_fn=lambda path: {"text": "Anh đang đi làm rồi"},
+                        analyze_fn=analyze,
+                    )
+                )
+                == 0
+            )
             with output.open(encoding="utf-8-sig", newline="") as handle:
                 rows = list(csv.DictReader(handle))
             self.assertEqual(rows[0]["AI_Reason_Code"], "TRAO_DOI_THEM")
@@ -176,17 +218,26 @@ class AutoLabelTests(unittest.TestCase):
             output = root / "review.csv"
 
             async def analyze(transcript, contact_name, **kwargs):
-                kwargs["trace_callback"]({
-                    "event": "summary_review",
-                    "reason": "Không rõ người nói về công ty cũ.",
-                })
+                kwargs["trace_callback"](
+                    {
+                        "event": "summary_review",
+                        "reason": "Không rõ người nói về công ty cũ.",
+                    }
+                )
                 return analysis_result()
 
-            assert asyncio.run(main(
-                audio_dir, output, expected_count=1,
-                transcribe_fn=lambda path: {"text": "Cuộc gọi tuyển dụng"},
-                analyze_fn=analyze,
-            )) == 0
+            assert (
+                asyncio.run(
+                    main(
+                        audio_dir,
+                        output,
+                        expected_count=1,
+                        transcribe_fn=lambda path: {"text": "Cuộc gọi tuyển dụng"},
+                        analyze_fn=analyze,
+                    )
+                )
+                == 0
+            )
             with output.open(encoding="utf-8-sig", newline="") as handle:
                 self.assertEqual(len(list(csv.DictReader(handle))), 1)
             with (root / "review_error_log.csv").open(encoding="utf-8-sig", newline="") as handle:
@@ -219,9 +270,16 @@ class AutoLabelTests(unittest.TestCase):
                 calls.append(transcript)
                 raise RuntimeError("Ollama unavailable")
 
-            result = asyncio.run(main(audio_dir, output, resume=True, expected_count=6,
-                                      transcribe_fn=lambda path: {"text": path.stem},
-                                      analyze_fn=failing_model))
+            result = asyncio.run(
+                main(
+                    audio_dir,
+                    output,
+                    resume=True,
+                    expected_count=6,
+                    transcribe_fn=lambda path: {"text": path.stem},
+                    analyze_fn=failing_model,
+                )
+            )
             self.assertEqual(result, 1)
             self.assertEqual(calls, ["0", "1", "2", "3", "4"])
             with output.open(encoding="utf-8-sig", newline="") as handle:

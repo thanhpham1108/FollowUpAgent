@@ -16,7 +16,8 @@
 # -------------------------------------------------------
 import os
 import random
-from locust import HttpUser, task, between
+
+from locust import HttpUser, between, task
 
 # ── Audio URL mẫu ─────────────────────────────────────────────────────────────
 # Ưu tiên đọc từ ENV — quan trọng khi server test không ra internet
@@ -43,6 +44,7 @@ class FollowUpUser(HttpUser):
     Giả lập 1 CRM System bắn request phân tích audio.
     wait_time: mỗi user đợi 1-3 giây giữa các request (thực tế hơn).
     """
+
     wait_time = between(1, 3)
 
     # ── Task 1 (70%): Happy Path ───────────────────────────────────────────────
@@ -66,9 +68,7 @@ class FollowUpUser(HttpUser):
             if resp.status_code == 202:
                 resp.success()
             else:
-                resp.failure(
-                    f"Kỳ vọng 202, nhận {resp.status_code}: {resp.text[:200]}"
-                )
+                resp.failure(f"Kỳ vọng 202, nhận {resp.status_code}: {resp.text[:200]}")
 
     # ── Task 2 (20%): Bad Data ─────────────────────────────────────────────────
     @task(2)
@@ -91,9 +91,7 @@ class FollowUpUser(HttpUser):
             if resp.status_code == 422:
                 resp.success()
             else:
-                resp.failure(
-                    f"Kỳ vọng 422, nhận {resp.status_code}: {resp.text[:200]}"
-                )
+                resp.failure(f"Kỳ vọng 422, nhận {resp.status_code}: {resp.text[:200]}")
 
     # ── Task 3 (10%): Health Check ────────────────────────────────────────────
     @task(1)
@@ -107,9 +105,7 @@ class FollowUpUser(HttpUser):
             if resp.status_code == 200:
                 resp.success()
             else:
-                resp.failure(
-                    f"Health check thất bại. Status: {resp.status_code}"
-                )
+                resp.failure(f"Health check thất bại. Status: {resp.status_code}")
 
     # ── Task 4: Polling Task Status ───────────────────────────────────────────
     @task(2)
@@ -128,6 +124,4 @@ class FollowUpUser(HttpUser):
             if resp.status_code in (200, 404):
                 resp.success()
             else:
-                resp.failure(
-                    f"Unexpected status {resp.status_code}: {resp.text[:200]}"
-                )
+                resp.failure(f"Unexpected status {resp.status_code}: {resp.text[:200]}")

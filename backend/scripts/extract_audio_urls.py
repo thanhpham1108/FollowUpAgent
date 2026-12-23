@@ -9,12 +9,11 @@
 #   python backend/scripts/extract_audio_urls.py --server http://192.168.25.175:8000 --output urls.txt
 #   python backend/scripts/extract_audio_urls.py --download --out-dir ./data/deal_audios
 # -------------------------------------------------------
-import os
-import sys
-import json
 import argparse
-import urllib.request
+import json
+import sys
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 
@@ -53,7 +52,7 @@ def main():
     deals_endpoint = f"{server_url}/deals"
 
     print("=" * 70)
-    print(f"  🔍 BẮT ĐẦU QUÉT AUDIO TỪ DEALS SERVER")
+    print("  🔍 BẮT ĐẦU QUÉT AUDIO TỪ DEALS SERVER")
     print(f"  Endpoint: {deals_endpoint}")
     print("=" * 70)
 
@@ -85,7 +84,7 @@ def main():
                 deal_data = deal_detail.get("data", {})
                 company_name = deal_data.get("company_name", "").strip() or f"Deal {did}"
                 activities = deal_data.get("activities", [])
-                
+
                 count_in_deal = 0
                 for act in activities:
                     link = act.get("linkCall")
@@ -98,20 +97,22 @@ def main():
                         call_id = call_filename.split(".")[0] if "." in call_filename else call_filename
 
                         # Tạo item chuẩn để bắn vào API FollowUpAgent
-                        request_items.append({
-                            "deal_id": did,
-                            "call_id": call_id,
-                            "ssn": f"{did}_{call_id}",
-                            "candidate_name": f"{company_name} [{did}]",
-                            "audio_url": link,
-                        })
+                        request_items.append(
+                            {
+                                "deal_id": did,
+                                "call_id": call_id,
+                                "ssn": f"{did}_{call_id}",
+                                "candidate_name": f"{company_name} [{did}]",
+                                "audio_url": link,
+                            }
+                        )
                         count_in_deal += 1
 
                 print(f"  [{idx:02d}/{len(deal_ids)}] Deal {did}: tìm thấy {count_in_deal} link audio")
 
                 if args.limit > 0 and len(request_items) >= args.limit:
-                    audio_urls = audio_urls[:args.limit]
-                    request_items = request_items[:args.limit]
+                    audio_urls = audio_urls[: args.limit]
+                    request_items = request_items[: args.limit]
                     print(f"⚡ Đã đạt giới hạn --limit={args.limit}")
                     break
 
@@ -130,7 +131,9 @@ def main():
     print(f"💾 Đã lưu danh sách link audio vào: {out_path.resolve()}")
 
     # 2. Lưu file requests.json chứa đầy đủ định danh (deal_id, ssn, candidate_name)
-    requests_path = out_path.parent / (out_path.stem + "_requests.json" if out_path.stem != "urls" else "requests.json")
+    requests_path = out_path.parent / (
+        out_path.stem + "_requests.json" if out_path.stem != "urls" else "requests.json"
+    )
     with open(requests_path, "w", encoding="utf-8") as f:
         json.dump(request_items, f, ensure_ascii=False, indent=2)
     print(f"💾 Đã lưu file requests với đầy đủ Deal ID vào: {requests_path.resolve()}")

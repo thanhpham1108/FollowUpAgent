@@ -1,0 +1,6 @@
+# Install the PyTorch CUDA wheel for the server GPU before installing this file.
+transformers[chat-template]==5.15.0
+peft==0.20.0
+accelerate==1.14.0
+bitsandbytes==0.50.2
+openpyxl==3.1.5

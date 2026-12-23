@@ -3,10 +3,10 @@
 from app.classification.codes import REASON_CODE_GROUP, ReasonCode
 
 try:
-    from app.classification.companies import get_companies_prompt_string, get_industrial_parks_prompt_string
+    from app.classification.companies import format_industrial_parks, format_partner_companies
 
-    _COMPANIES = get_companies_prompt_string()
-    _PARKS = get_industrial_parks_prompt_string()
+    _COMPANIES = format_partner_companies()
+    _PARKS = format_industrial_parks()
 except ImportError:
     _COMPANIES = "Luxshare ICT, Foxconn, Goertek, Pegatron, Quanta, Vixech"
     _PARKS = "Quang Châu, Vân Trung, Quế Võ, VSIP, Tràng Duệ"
@@ -25,12 +25,15 @@ _RULES = {
 }
 assert set(_RULES) == set(ReasonCode)
 
-_REASON_GUIDE = "\n".join(
-    f"- {code.value} (nhóm {REASON_CODE_GROUP[code]}): {_RULES[code]}"
-    for code in _RULES
+REASON_GUIDE = "\n".join(
+    f"- {code.value} (nhóm {REASON_CODE_GROUP[code]}): {_RULES[code]}" for code in _RULES
 )
 
-HR_ANALYSIS_TEMPLATE = _REASON_GUIDE + """
+_REASON_GUIDE = REASON_GUIDE  # Historical import used by the SFT launcher.
+
+HR_ANALYSIS_TEMPLATE = (
+    REASON_GUIDE
+    + """
 
 Bạn phân tích cuộc gọi tuyển công nhân. Chỉ dùng thông tin trong transcript của cuộc gọi này.
 Tên ứng viên: {contact_name}
@@ -38,8 +41,12 @@ Thời điểm phân tích ở Việt Nam: {current_date} ({current_weekday}).
 Ngày mai: {tomorrow_date}; ngày kia: {day_after_tomorrow};
 thứ Hai tuần sau: {next_monday_date}; thứ Hai tới: {monday_after_next_date}.
 Thời lượng audio: {audio_duration_seconds} giây.
-Doanh nghiệp đối tác: """ + _COMPANIES + """
-Khu công nghiệp: """ + _PARKS + """
+Doanh nghiệp đối tác: """
+    + _COMPANIES
+    + """
+Khu công nghiệp: """
+    + _PARKS
+    + """
 Transcript chưa xác định vai người nói. Nếu có mốc thời gian và số kênh, các dòng
 cùng mốc thuộc cùng một đoạn audio và thứ tự các kênh trong đoạn không phải thứ
 tự lời thoại. Dùng số kênh để theo dõi giọng nói, không mặc định kênh nào là HR.
@@ -133,3 +140,4 @@ Chỉ trả JSON thuần:
   "summary_review_reason": ""
 }}
 """
+)

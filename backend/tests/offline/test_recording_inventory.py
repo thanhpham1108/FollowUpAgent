@@ -63,8 +63,9 @@ class RecordingDownloadTests(unittest.TestCase):
                 item.headers["Content-Length"] = "100"
                 return item
 
-            with patch("scripts.download_recordings.urlopen", side_effect=response), patch(
-                "scripts.download_recordings.time.sleep"
+            with (
+                patch("scripts.download_recordings.urlopen", side_effect=response),
+                patch("scripts.download_recordings.time.sleep"),
             ):
                 with self.assertRaisesRegex(RecordingError, "Incomplete WAV"):
                     download_one("http://example.test", "123", audio_dir, 5)

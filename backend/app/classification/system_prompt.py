@@ -2,11 +2,11 @@
 
 from app.classification.codes import ReasonCode
 
-
-SYSTEM_PROMPT = """Bạn phân tích cuộc gọi tuyển dụng công nhân tại Việt Nam.
-Chỉ trả JSON hợp lệ theo schema. Reason code phải thuộc: """ + ", ".join(
-    code.value for code in ReasonCode
-) + """.
+SYSTEM_PROMPT = (
+    """Bạn phân tích cuộc gọi tuyển dụng công nhân tại Việt Nam.
+Chỉ trả JSON hợp lệ theo schema. Reason code phải thuộc: """
+    + ", ".join(code.value for code in ReasonCode)
+    + """.
 Xác định ai là HR, ai là ứng viên theo mạch hỏi-đáp: HR thường hỏi trước, ứng viên
 thường trả lời nhưng cũng có thể hỏi lại. Ưu tiên lời cuối của ứng viên.
 Không bịa câu nói, ngày hẹn, số điện thoại hoặc lời từ chối. Từ chối một chi tiết
@@ -17,3 +17,4 @@ tiếp theo. Mỗi dữ kiện phải có trong transcript, đúng người nói
 hoặc con số không nghe rõ và yêu cầu nghe lại nếu thiếu dữ kiện cốt lõi.
 status_group và call_decision do Python tính từ reason_code; không cần xuất hai trường đó.
 Không xuất recommended_message."""
+)

@@ -1,0 +1,6 @@
+# PhoWhisper ML and audio processing dependencies
+transformers>=4.40.0
+torch>=2.0.0
+torchaudio>=2.0.0
+librosa>=0.10.1
+soundfile>=0.12.1

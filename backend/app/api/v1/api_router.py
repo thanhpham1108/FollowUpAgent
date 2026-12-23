@@ -3,6 +3,7 @@
 # Gom tất cả các router của v1
 # -------------------------------------------------------
 from fastapi import APIRouter
+
 from app.api.v1.endpoints import analyze, health, tasks
 
 api_router = APIRouter()

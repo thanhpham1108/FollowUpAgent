@@ -1,1 +1,1 @@
-"""Locust scenarios for optional load testing."""
+"""Manual load-test harnesses. Never run at import time."""

@@ -1,24 +1,5 @@
-# -------------------------------------------------------
-# app/audio/files.py
-# Xóa / dọn dẹp file audio tạm thời
-# -------------------------------------------------------
-# Functions:
-#
-# cleanup_audio(file_path: Path) -> None
-#   - Xóa file audio tạm sau khi xử lý xong
-#   - Log hành động cleanup
-#   - Bỏ qua nếu file không tồn tại (FileNotFoundError)
-#
-# ensure_data_dir(dir_path: Path) -> None
-#   - Tạo thư mục data/ nếu chưa có
-#
-# TODO: Implement file management functions
-# -------------------------------------------------------
-# -------------------------------------------------------
-# app/audio/files.py
-# Quản lý phụ trợ thư mục/file audio tạm (ngoài vòng đời
-# tự dọn dẹp đã có sẵn trong audio_service.speech_to_text)
-# -------------------------------------------------------
+"""Legacy manual file operations. Never run directory cleanup on shared data."""
+
 import logging
 import shutil
 from pathlib import Path
@@ -68,7 +49,7 @@ def cleanup_orphaned_files(max_age_hours: int = 24) -> int:
     Quét settings.AUDIO_DOWNLOAD_DIR, xóa các file tồn tại lâu hơn max_age_hours.
     Dùng cho trường hợp process bị crash/kill giữa chừng khiến khối `finally`
     trong speech_to_text() không kịp chạy, để lại file rác vĩnh viễn.
-    Trả về số lượng file đã xóa. Nên gọi định kỳ (cron job hoặc APScheduler).
+    Trả về số lượng file đã xóa. Chỉ dùng trong thư mục tạm tách riêng.
     """
     import time
 
@@ -85,7 +66,7 @@ def cleanup_orphaned_files(max_age_hours: int = 24) -> int:
             if file_age > max_age_seconds:
                 item.unlink()
                 removed_count += 1
-                logger.info(f"Đã dọn file rác quá hạn ({file_age/3600:.1f}h): {item}")
+                logger.info(f"Đã dọn file rác quá hạn ({file_age / 3600:.1f}h): {item}")
         except Exception as e:
             logger.warning(f"Không thể kiểm tra/xóa file {item}: {e}")
 

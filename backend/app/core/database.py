@@ -1,25 +1,22 @@
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.orm import declarative_base
-from app.core.config import settings
+"""Lazy aliases for existing callers of the database module."""
 
-# Engine bất đồng bộ — không cần check_same_thread (chỉ là tham số của SQLite)
-engine = create_async_engine(settings.DATABASE_URL, echo=False)
+from typing import TYPE_CHECKING
 
-# Session factory bất đồng bộ
-SessionLocal = async_sessionmaker(
-    bind=engine,
-    autocommit=False,
-    autoflush=False,
-    expire_on_commit=False,
-)
+from app.persistence.session import get_engine, get_session_factory
+from app.persistence.session import open_session as get_db
+from app.persistence.tables import Base
 
-Base = declarative_base()
+if TYPE_CHECKING:
+    engine = get_engine()
+    SessionLocal = get_session_factory()
 
 
-async def get_db() -> AsyncSession:
-    """Dependency injection để lấy async DB session."""
-    async with SessionLocal() as session:
-        try:
-            yield session
-        finally:
-            await session.close()
+__all__ = ["Base", "SessionLocal", "engine", "get_db"]
+
+
+def __getattr__(name: str):
+    if name == "engine":
+        return get_engine()
+    if name == "SessionLocal":
+        return get_session_factory()
+    raise AttributeError(name)

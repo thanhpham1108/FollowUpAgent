@@ -1,40 +1,61 @@
 # FollowUpAgent
 
-FastAPI nhận cuộc gọi tuyển dụng từ CRM, tải audio, chuyển lời nói thành transcript, phân loại bằng Ollama, tạo lịch follow-up và gửi kết quả về webhook. Code chạy trong `backend/`; dữ liệu và tài liệu nằm riêng.
+FastAPI nhận cuộc gọi tuyển dụng từ CRM, tải audio, chuyển lời nói thành transcript, phân loại bằng Ollama, tạo lịch follow-up và gửi kết quả về webhook. Code chạy trong `backend/`. Dữ liệu và tài liệu nằm riêng.
 
 ## Cấu trúc repo
+
+[Hướng dẫn theo module và luồng v1](thanh-workspace/guides/refactoring/12-implementation.md) · [System Design và lộ trình](thanh-workspace/guides/refactoring/README.md) · [Tra cứu tên cũ và vị trí mới](thanh-workspace/guides/refactoring/10-symbols.md)
 
 ```text
 backend/
   app/
-    api/              FastAPI endpoints
-    audio/            tải audio, STT, chuẩn hóa transcript
-    classification/   reason code, prompt, Ollama
-    followup/         lịch chăm sóc
-    integrations/     webhook CRM
-    core/             cấu hình, database, models
-    schemas/          request/response
-  scripts/            tải recording, gán nhãn, load test
-  tests/             kiểm tra hành vi hiện hành
-  eval/              bộ đánh giá LLM và dữ liệu mẫu
-  perf/              Locust
-  deploy/            systemd
-Reports/                 báo cáo, slide và tài liệu lịch sử (có trong Git)
-thanh-workspace/         hướng dẫn đang dùng, ghi chú và API contract (có trong Git)
-data/                   audio và CSV chạy thực tế (không đưa vào Git)
-.env.example            mẫu cấu hình; `.env` thật ở repo root
+    main.py           ASGI entry point
+    bootstrap.py      khởi tạo ứng dụng và kết nối các adapter
+    api/              HTTP v1, validation, mapping lỗi
+    analysis/         điều phối một recording, contract và interface
+    audio/            tải file, PhoWhisper, Gipformer, chuẩn hóa
+    classification/   taxonomy, prompt, Ollama, bằng chứng, quyết định
+    followup/         tính lịch theo quy tắc
+    crm/              payload và HTTP callback
+    persistence/      SQLAlchemy, session, ghi và đọc kết quả
+    core/             cấu hình, đồng hồ UTC, logging
+    schemas/          request và response v1
+    integrations/     Zalo, email và đường import tương thích
+  offline/            inventory, JSONL, checkpoint và gán nhãn CSV
+  eval/               scoring và LLM judge
+  training/           tạo mẫu, fine-tuning và báo cáo SFT
+  scripts/            CLI tương thích
+  tests/              unit, contract, offline, integration, regression
+  perf/               Locust và gửi request theo lô
+  deploy/             unit systemd tham khảo
+  requirements/       dependency theo tác vụ
+Reports/              báo cáo, slide và tài liệu lịch sử
+thanh-workspace/      hướng dẫn, ghi chú, System Design và API contract
+data/                 audio và CSV cục bộ, không đưa vào Git
+.env.example          mẫu cấu hình
+```
+
+## Phát triển local
+
+Từ repo root và trong môi trường Python riêng, có thể chạy test bằng dữ liệu giả mà không cần GPU, CRM hay Ollama. Profile test có SQLite tạm. Cài thêm `backend/requirements/evaluation.txt` nếu cần đọc Excel.
+
+```bash
+python -m pip install -r backend/requirements/test.txt
+python -m pytest -q
 ```
 
 ## Chạy trên server
 
-Các lệnh dưới đây chạy từ **repo root** (`~/datacore/FollowUpAgent`); `.env` và `data/` vẫn ở root. Cần Python 3.10+, PostgreSQL và Ollama đang chạy. Cài dependency theo môi trường CUDA của server rồi cài `backend/requirements.txt`.
+Các lệnh dưới đây chạy từ **repo root**. Giữ `.env` và `data/` ở root. Cần Python 3.10+, PostgreSQL và Ollama đang chạy. Cài dependency theo môi trường CUDA của server rồi cài `backend/requirements.txt`.
 
 ```bash
 python -m pip install -r backend/requirements.txt
 python -m uvicorn --app-dir backend app.main:app --host 0.0.0.0 --port 18000
 ```
 
-Nếu dùng systemd, file unit ở `backend/deploy/followup-agent.service`; cài lại unit sau khi chuyển cấu trúc:
+V1 dùng `BackgroundTasks` trong tiến trình. HTTP 202 chưa bảo đảm công việc sống qua restart. Khi chạy server, startup vẫn gọi `create_all` trên DB cấu hình. Chỉ sử dụng môi trường và DB được cấp cho tác vụ này.
+
+File unit `backend/deploy/followup-agent.service` chứa user và đường dẫn của máy cũ. Nếu dùng systemd, đối chiếu các giá trị này với máy đích trước khi chạy script cài đặt.
 
 ```bash
 bash backend/deploy/setup_service.sh
@@ -62,7 +83,7 @@ Với đầu vào WAV, cài thêm thư viện Gipformer vào env đang dùng (Py
 
 ```bash
 conda activate datacore
-python -m pip install 'sherpa-onnx>=1.13,<2' 'sherpa-onnx-core>=1.13,<2' 'huggingface-hub>=0.20' 'soundfile>=0.12,<1'
+python -m pip install -r backend/requirements/evaluation.txt -r backend/requirements/gipformer.txt
 python -u backend/scripts/auto_label_ground_truth.py --limit 10
 ```
 
@@ -72,10 +93,11 @@ Nếu đã có hai file JSONL Gipformer trên server, dùng `--transcripts` đ�
 
 ### Chép WAV bằng Gipformer
 
-Đặt WAV trong `data/recordings_import/audio/` và chạy từ thư mục gốc với [uv](https://docs.astral.sh/uv/getting-started/installation/):
+Đặt WAV trong `data/recordings_import/audio/`. Chạy từ repo root trên Unix với Python 3.10–3.13. Launcher dùng `fcntl` để tránh hai tiến trình cùng ghi một checkpoint.
 
 ```bash
-uv run backend/scripts/transcribe_gipformer.py
+python -m pip install -r backend/requirements/gipformer.txt
+python backend/scripts/transcribe_gipformer.py
 ```
 
 Script chọn WAV có tên đứng sau `22052024.wav` (361 file còn lại trong bộ 713 file). Gipformer chạy trên CPU và chép riêng từng kênh theo khoảng 20 giây. Dùng `--audio-dir` nếu WAV nằm ở thư mục khác và `--limit 3` nếu muốn chép thử ba file đầu của lô này.
